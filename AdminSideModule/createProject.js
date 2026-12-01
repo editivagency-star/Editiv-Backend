@@ -1,6 +1,7 @@
 const Project = require("../models/Project");
 const Client = require("../models/Client");
 const sendEmail = require("../config/sendEmail");
+const { escapeHtml, isNonEmptyString, getFrontendUrl } = require("../utils/security");
 
 module.exports = async (req, res) => {
   try {
@@ -16,15 +17,17 @@ module.exports = async (req, res) => {
       clientNotes,
     } = req.body;
 
-    if (!title || !clientId)
+    if (!isNonEmptyString(title) || !isNonEmptyString(clientId)) {
       return res.status(400).json({ message: "title and client are required" });
+    }
 
     const client = await Client.findById(clientId);
-    if (!client)
+    if (!client) {
       return res.status(404).json({ message: "Client not found" });
+    }
 
     const project = await Project.create({
-      title,
+      title: title.trim(),
       description,
       client: clientId,
       status,
@@ -35,7 +38,6 @@ module.exports = async (req, res) => {
       clientNotes,
     });
 
-    // Send project assignment email to client
     const deadlineStr = deadline
       ? new Date(deadline).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })
       : "Not set";
@@ -46,6 +48,8 @@ module.exports = async (req, res) => {
       review: "Under Review",
       completed: "Completed",
     }[status] || "Not Started";
+
+    const portalUrl = `${getFrontendUrl()}/client/login`;
 
     const assignmentHtml = `
       <!DOCTYPE html>
@@ -77,21 +81,21 @@ module.exports = async (req, res) => {
             <div class="logo">EDIT<span>IV</span></div>
           </div>
           <div class="body">
-            <div class="greeting">A new project has been assigned to you! 🎬</div>
-            <p class="text">Hi ${client.name}, we're excited to let you know that a new project has been created for you on the EditIV portal. Here are the details:</p>
+            <div class="greeting">A new project has been assigned to you!</div>
+            <p class="text">Hi ${escapeHtml(client.name)}, we're excited to let you know that a new project has been created for you on the Editiv portal. Here are the details:</p>
             <div class="project-box">
               <div class="detail-label">Project Title</div>
-              <div class="detail-value">${title}</div>
+              <div class="detail-value">${escapeHtml(project.title)}</div>
               <div class="detail-label">Status</div>
-              <div class="detail-value">${statusLabel}</div>
+              <div class="detail-value">${escapeHtml(statusLabel)}</div>
               <div class="detail-label">Deadline</div>
-              <div class="detail-value">${deadlineStr}</div>
-              ${description ? `<div class="detail-label">Description</div><div class="detail-value">${description}</div>` : ""}
+              <div class="detail-value">${escapeHtml(deadlineStr)}</div>
+              ${description ? `<div class="detail-label">Description</div><div class="detail-value">${escapeHtml(description)}</div>` : ""}
             </div>
-            <a href="https://editiv.com/client/login" class="btn">View Your Project →</a>
+            <a href="${escapeHtml(portalUrl)}" class="btn">View Your Project →</a>
             <p class="text" style="margin-bottom:0;">Log in to your portal to track progress, view updates, and access all deliverables as they become available.</p>
           </div>
-          <div class="footer">© ${new Date().getFullYear()} EditIV. All rights reserved.</div>
+          <div class="footer">© ${new Date().getFullYear()} Editiv Agency. All rights reserved.</div>
         </div>
       </body>
       </html>
@@ -99,7 +103,7 @@ module.exports = async (req, res) => {
 
     await sendEmail({
       to: client.email,
-      subject: "🎬 A new project has been assigned to you — EditIV",
+      subject: "A new project has been assigned to you — Editiv Agency",
       html: assignmentHtml,
     });
 

@@ -1,28 +1,39 @@
 const Client = require("../models/Client");
 const bcrypt = require("bcrypt");
 const sendEmail = require("../config/sendEmail");
+const { escapeHtml, isNonEmptyString, getFrontendUrl } = require("../utils/security");
 
 module.exports = async (req, res) => {
   try {
     const { name, email, password, phone, companyName } = req.body;
 
-    if (!name || !email || !password)
+    if (!isNonEmptyString(name) || !isNonEmptyString(email) || !isNonEmptyString(password)) {
       return res.status(400).json({ message: "name, email, and password are required" });
+    }
 
-    const exists = await Client.findOne({ email });
-    if (exists)
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanName = name.trim();
+
+    const exists = await Client.findOne({ email: cleanEmail });
+    if (exists) {
       return res.status(400).json({ message: "Client with this email already exists" });
+    }
 
     const hashed = await bcrypt.hash(password, 10);
 
     const client = await Client.create({
-      name,
-      email,
+      name: cleanName,
+      email: cleanEmail,
       password: hashed,
-      phone,
-      companyName,
+      phone: typeof phone === "string" ? phone.trim() : "",
+      companyName: typeof companyName === "string" ? companyName.trim() : "",
       createdBy: req.admin?.id || null,
     });
+
+    const portalUrl = `${getFrontendUrl()}/client/login`;
+    const safeName = escapeHtml(cleanName);
+    const safeEmail = escapeHtml(cleanEmail);
+    const safePassword = escapeHtml(password);
 
     // Send welcome email with credentials
     const welcomeHtml = `
@@ -31,7 +42,7 @@ module.exports = async (req, res) => {
       <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-        <title>Welcome to EditIV</title>
+        <title>Welcome to Editiv</title>
         <style>
           body { margin: 0; padding: 0; background-color: #0a0a0a; font-family: 'Helvetica Neue', Arial, sans-serif; }
           .wrapper { max-width: 600px; margin: 0 auto; background-color: #0a0a0a; }
@@ -55,27 +66,27 @@ module.exports = async (req, res) => {
             <div class="logo">EDIT<span>IV</span></div>
           </div>
           <div class="body">
-            <div class="greeting">Welcome to EditIV, ${name}! 🎬</div>
+            <div class="greeting">Welcome to Editiv, ${safeName}!</div>
             <p class="text">Your client portal account has been created. You can now log in to track your projects, view deliverables, and stay updated on your project progress.</p>
             <div class="credentials-box">
               <div class="cred-label">Your Login Credentials</div>
               <div class="cred-label" style="margin-top:16px;">Email</div>
-              <div class="cred-value">${email}</div>
+              <div class="cred-value">${safeEmail}</div>
               <div class="cred-label">Password</div>
-              <div class="cred-value">${password}</div>
+              <div class="cred-value">${safePassword}</div>
             </div>
-            <a href="https://editiv.com/client/login" class="btn">Access Your Portal →</a>
+            <a href="${escapeHtml(portalUrl)}" class="btn">Access Your Portal →</a>
             <p class="text" style="margin-bottom:0;">Please keep your credentials safe. If you have any questions, reply to this email or contact us directly.</p>
           </div>
-          <div class="footer">© ${new Date().getFullYear()} EditIV. All rights reserved.</div>
+          <div class="footer">© ${new Date().getFullYear()} Editiv Agency. All rights reserved.</div>
         </div>
       </body>
       </html>
     `;
 
     await sendEmail({
-      to: email,
-      subject: "🎬 Welcome to EditIV — Your Client Portal is Ready",
+      to: cleanEmail,
+      subject: "Welcome to Editiv — Your Client Portal is Ready",
       html: welcomeHtml,
     });
 

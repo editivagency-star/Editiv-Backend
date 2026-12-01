@@ -31,10 +31,10 @@ module.exports = async (req, res) => {
       folderId,
       driveLink,
       image: result.secure_url,
+      publicId: result.public_id,
     });
 
     res.json(newItem);
-
   } catch (error) {
     console.error("Add portfolio error:", error);
     res.status(500).json({ error: error.message });

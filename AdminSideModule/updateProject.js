@@ -1,8 +1,14 @@
 const Project = require("../models/Project");
-const Client = require("../models/Client");
 const sendEmail = require("../config/sendEmail");
+const { escapeHtml, getFrontendUrl } = require("../utils/security");
 
-const buildMilestoneHtml = (clientName, projectTitle, percent) => `
+const buildMilestoneHtml = (clientName, projectTitle, percent) => {
+  const safeName = escapeHtml(clientName);
+  const safeTitle = escapeHtml(projectTitle);
+  const safePct = Number(percent) || 0;
+  const portalUrl = escapeHtml(`${getFrontendUrl()}/client/login`);
+
+  return `
   <!DOCTYPE html>
   <html lang="en">
   <head>
@@ -22,7 +28,7 @@ const buildMilestoneHtml = (clientName, projectTitle, percent) => `
       .progress-wrap { background: #111111; border-radius: 8px; padding: 24px 28px; margin-bottom: 28px; border: 1px solid #1a1a1a; }
       .progress-label { font-size: 13px; color: #aaaaaa; margin-bottom: 10px; }
       .progress-bar-bg { background: #1a1a1a; border-radius: 99px; height: 10px; width: 100%; }
-      .progress-bar-fill { background: #00ff9c; border-radius: 99px; height: 10px; width: ${percent}%; }
+      .progress-bar-fill { background: #00ff9c; border-radius: 99px; height: 10px; width: ${safePct}%; }
       .progress-pct { font-size: 28px; font-weight: 800; color: #00ff9c; margin-top: 12px; }
       .btn { display: inline-block; background: #00ff9c; color: #0a0a0a; font-size: 15px; font-weight: 700; padding: 14px 32px; border-radius: 6px; text-decoration: none; letter-spacing: 0.5px; margin-bottom: 32px; }
       .footer { padding: 24px 40px; border-top: 1px solid #1a1a1a; font-size: 12px; color: #555555; text-align: center; }
@@ -34,22 +40,23 @@ const buildMilestoneHtml = (clientName, projectTitle, percent) => `
         <div class="logo">EDIT<span>IV</span></div>
       </div>
       <div class="body">
-        <div class="badge">🎯 Milestone Reached</div>
-        <div class="greeting">${percent >= 100 ? "Your project is complete! 🎉" : "Your project has hit 50% progress!"}</div>
-        <p class="text">Hi ${clientName}, great news! Your project <strong style="color:#ffffff;">${projectTitle}</strong> has reached a major milestone.</p>
+        <div class="badge">Milestone Reached</div>
+        <div class="greeting">${safePct >= 100 ? "Your project is complete!" : "Your project has hit 50% progress!"}</div>
+        <p class="text">Hi ${safeName}, great news! Your project <strong style="color:#ffffff;">${safeTitle}</strong> has reached a major milestone.</p>
         <div class="progress-wrap">
           <div class="progress-label">Overall Progress</div>
           <div class="progress-bar-bg"><div class="progress-bar-fill"></div></div>
-          <div class="progress-pct">${percent}%</div>
+          <div class="progress-pct">${safePct}%</div>
         </div>
-        <a href="https://editiv.com/client/login" class="btn">${percent >= 100 ? "View Final Deliverables →" : "Track Your Progress →"}</a>
-        <p class="text" style="margin-bottom:0;">${percent >= 100 ? "Log in to your portal to download your final deliverables. Thank you for choosing EditIV!" : "Log in to your portal to see the latest updates and what's coming next."}</p>
+        <a href="${portalUrl}" class="btn">${safePct >= 100 ? "View Final Deliverables →" : "Track Your Progress →"}</a>
+        <p class="text" style="margin-bottom:0;">${safePct >= 100 ? "Log in to your portal to download your final deliverables. Thank you for choosing Editiv!" : "Log in to your portal to see the latest updates and what's coming next."}</p>
       </div>
-      <div class="footer">© ${new Date().getFullYear()} EditIV. All rights reserved.</div>
+      <div class="footer">© ${new Date().getFullYear()} Editiv Agency. All rights reserved.</div>
     </div>
   </body>
   </html>
 `;
+};
 
 module.exports = async (req, res) => {
   try {
@@ -68,8 +75,9 @@ module.exports = async (req, res) => {
     } = req.body;
 
     const project = await Project.findById(id).populate("client", "name email");
-    if (!project)
+    if (!project) {
       return res.status(404).json({ message: "Project not found" });
+    }
 
     if (title !== undefined) project.title = title;
     if (description !== undefined) project.description = description;
@@ -81,7 +89,6 @@ module.exports = async (req, res) => {
     if (tasks !== undefined) project.tasks = tasks;
     if (clientNotes !== undefined) project.clientNotes = clientNotes;
 
-    // Handle new deliverable if provided inline (without file upload)
     if (newDeliverable && newDeliverable.label && newDeliverable.url) {
       project.deliverables.push({
         label: newDeliverable.label,
@@ -93,24 +100,23 @@ module.exports = async (req, res) => {
 
     await project.save();
 
-    // Milestone email logic
     const client = project.client;
     const pct = project.progressPercent;
 
-    if (pct >= 100 && !project.milestoneEmails.sent100) {
+    if (client && pct >= 100 && !project.milestoneEmails.sent100) {
       project.milestoneEmails.sent100 = true;
       await project.save();
       await sendEmail({
         to: client.email,
-        subject: "🎉 Your project is complete! — EditIV",
+        subject: "Your project is complete! — Editiv Agency",
         html: buildMilestoneHtml(client.name, project.title, 100),
       });
-    } else if (pct >= 50 && !project.milestoneEmails.sent50) {
+    } else if (client && pct >= 50 && !project.milestoneEmails.sent50) {
       project.milestoneEmails.sent50 = true;
       await project.save();
       await sendEmail({
         to: client.email,
-        subject: "🎯 Your project has hit 50% progress! — EditIV",
+        subject: "Your project has hit 50% progress! — Editiv Agency",
         html: buildMilestoneHtml(client.name, project.title, 50),
       });
     }

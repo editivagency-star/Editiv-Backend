@@ -7,9 +7,11 @@ module.exports = async (req, res) => {
 
     if (!item) return res.status(404).json({ error: "Not found" });
 
-    const publicId = item.image.split("/").pop().split(".")[0];
-    await cloudinary.uploader.destroy(publicId);
+    const publicId =
+      item.publicId ||
+      `portfolio/${item.image.split("/").pop().split(".")[0]}`;
 
+    await cloudinary.uploader.destroy(publicId);
     await Portfolio.findByIdAndDelete(req.params.id);
 
     res.json({ success: true });

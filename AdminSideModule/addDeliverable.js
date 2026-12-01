@@ -2,23 +2,27 @@ const Project = require("../models/Project");
 const sendEmail = require("../config/sendEmail");
 const cloudinary = require("../config/cloudinary");
 const streamifier = require("streamifier");
+const { escapeHtml, isNonEmptyString, getFrontendUrl } = require("../utils/security");
 
 module.exports = async (req, res) => {
   try {
     const { id } = req.params;
     const { label } = req.body;
 
-    if (!req.file)
+    if (!req.file) {
       return res.status(400).json({ message: "No file uploaded" });
+    }
 
-    if (!label)
+    if (!isNonEmptyString(label)) {
       return res.status(400).json({ message: "label is required" });
+    }
 
+    const cleanLabel = label.trim();
     const project = await Project.findById(id).populate("client", "name email");
-    if (!project)
+    if (!project) {
       return res.status(404).json({ message: "Project not found" });
+    }
 
-    // Upload buffer to Cloudinary (supports any file type)
     const uploadFromBuffer = () =>
       new Promise((resolve, reject) => {
         const stream = cloudinary.uploader.upload_stream(
@@ -34,7 +38,7 @@ module.exports = async (req, res) => {
     const result = await uploadFromBuffer();
 
     const deliverable = {
-      label,
+      label: cleanLabel,
       url: result.secure_url,
       publicId: result.public_id,
       sharedAt: Date.now(),
@@ -44,6 +48,8 @@ module.exports = async (req, res) => {
     await project.save();
 
     const client = project.client;
+    const portalUrl = escapeHtml(`${getFrontendUrl()}/client/login`);
+    const safeLabel = escapeHtml(cleanLabel);
 
     const deliverableHtml = `
       <!DOCTYPE html>
@@ -76,18 +82,18 @@ module.exports = async (req, res) => {
             <div class="logo">EDIT<span>IV</span></div>
           </div>
           <div class="body">
-            <div class="badge">📁 New File Shared</div>
+            <div class="badge">New File Shared</div>
             <div class="greeting">A new file has been shared with you</div>
-            <p class="text">Hi ${client.name}, the EditIV team has just shared a new deliverable for your project <strong style="color:#ffffff;">${project.title}</strong>.</p>
+            <p class="text">Hi ${escapeHtml(client.name)}, the Editiv team has just shared a new deliverable for your project <strong style="color:#ffffff;">${escapeHtml(project.title)}</strong>.</p>
             <div class="file-box">
               <div class="file-label">File Label</div>
-              <div class="file-name">${label}</div>
+              <div class="file-name">${safeLabel}</div>
             </div>
-            <a href="${deliverable.url}" class="btn">Download File →</a>
-            <a href="https://editiv.com/client/login" class="btn-outline">View in Portal</a>
+            <a href="${escapeHtml(deliverable.url)}" class="btn">Download File →</a>
+            <a href="${portalUrl}" class="btn-outline">View in Portal</a>
             <p class="text" style="margin-bottom:0;">You can also access all your shared files anytime from your client portal.</p>
           </div>
-          <div class="footer">© ${new Date().getFullYear()} EditIV. All rights reserved.</div>
+          <div class="footer">© ${new Date().getFullYear()} Editiv Agency. All rights reserved.</div>
         </div>
       </body>
       </html>
@@ -95,7 +101,7 @@ module.exports = async (req, res) => {
 
     await sendEmail({
       to: client.email,
-      subject: `📁 New deliverable shared: ${label} — EditIV`,
+      subject: `New deliverable shared: ${cleanLabel} — Editiv Agency`,
       html: deliverableHtml,
     });
 

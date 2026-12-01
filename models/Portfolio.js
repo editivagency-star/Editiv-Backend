@@ -6,13 +6,15 @@ const portfolioSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
-    
     description: {
       type: String,
     },
     image: {
       type: String, // Cloudinary URL
       required: true,
+    },
+    publicId: {
+      type: String,
     },
     folderId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -24,5 +26,7 @@ const portfolioSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+portfolioSchema.index({ folderId: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Portfolio", portfolioSchema);
